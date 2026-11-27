@@ -31,9 +31,20 @@ import java.util.List;
  */
 public class FaceFinder {
     private final FaceDetector faceDetector;
-    private final FaceDetector.InputImageProcessor detectorInputProcessor;
     /* package-private */ final FaceScanner faceScanner;
-    private final int sensorOrientation;
+    private volatile Input currentInput;
+
+    // Swapped as a whole, so a frame never sees one input's processor with another's rotation.
+    private static final class Input {
+        final FaceDetector.InputImageProcessor detectorInputProcessor;
+        final int sensorOrientation;
+
+        Input(int inputWidth, int inputHeight, int sensorOrientation) {
+            this.detectorInputProcessor =
+                    new FaceDetector.InputImageProcessor(inputWidth, inputHeight, sensorOrientation);
+            this.sensorOrientation = sensorOrientation;
+        }
+    }
 
     private FaceFinder(
             Context ctx,
@@ -49,9 +60,19 @@ public class FaceFinder {
                         ctx, minConfidence, hwAcceleration, enhancedHwAcceleration, numThreads);
         this.faceScanner =
                 FaceScanner.create(ctx, hwAcceleration, enhancedHwAcceleration, numThreads);
-        this.sensorOrientation = sensorOrientation;
-        this.detectorInputProcessor =
-                new FaceDetector.InputImageProcessor(inputWidth, inputHeight, sensorOrientation);
+        this.currentInput = new Input(inputWidth, inputHeight, sensorOrientation);
+    }
+
+    /**
+     * Change the size and rotation of the {@link Bitmap}s that are going to be processed, without
+     * loading the models again.
+     *
+     * @param inputWidth width of the {@link Bitmap}s that are going to be processed
+     * @param inputHeight height of the {@link Bitmap}s that are going to be processed
+     * @param sensorOrientation rotation if the image should be rotated, or 0.
+     */
+    public void setInput(int inputWidth, int inputHeight, int sensorOrientation) {
+        this.currentInput = new Input(inputWidth, inputHeight, sensorOrientation);
     }
 
     /**
@@ -127,14 +148,15 @@ public class FaceFinder {
      */
     public List<Pair<FaceDetector.Face, FaceScanner.Face>> process(
             Bitmap input, boolean allowPostprocessing) {
-        FaceDetector.InputImage inputImage = detectorInputProcessor.process(input);
+        final Input in = this.currentInput;
+        FaceDetector.InputImage inputImage = in.detectorInputProcessor.process(input);
 
         final List<FaceDetector.Face> faces = faceDetector.detectFaces(inputImage);
         final List<Pair<FaceDetector.Face, FaceScanner.Face>> results = new ArrayList<>();
 
         if (faces != null && faces.size() > 0) {
             final FaceScanner.InputImageProcessor scannerInputProcessor =
-                    new FaceScanner.InputImageProcessor(input, sensorOrientation);
+                    new FaceScanner.InputImageProcessor(input, in.sensorOrientation);
 
             for (FaceDetector.Face face : faces) {
                 if (face == null) continue;

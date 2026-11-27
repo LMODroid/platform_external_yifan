@@ -346,6 +346,18 @@ public class FaceRecognizer {
     }
 
     /**
+     * Change the size and rotation of the {@link Bitmap}s that are going to be processed, without
+     * loading the models again.
+     *
+     * @param inputWidth width of the {@link Bitmap}s that are going to be processed
+     * @param inputHeight height of the {@link Bitmap}s that are going to be processed
+     * @param sensorOrientation rotation if the image should be rotated, or 0.
+     */
+    public void setInput(int inputWidth, int inputHeight, int sensorOrientation) {
+        detector.setInput(inputWidth, inputHeight, sensorOrientation);
+    }
+
+    /**
      * Detect faces and scan them
      *
      * @param input {@link Bitmap} to process
